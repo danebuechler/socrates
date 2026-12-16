@@ -1,0 +1,10 @@
+# Installed after Unsloth (see setup_pc.sh). Unsloth brings torch, transformers, peft, trl and bitsandbytes.
+pyyaml>=6
+datasets>=3
+safetensors
+sentencepiece
+protobuf
+numpy
+jinja2
+# Optional: lets Claude judge each round against the best one so far.
+anthropic>=0.80

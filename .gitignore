@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+data/pool/
+data/heldout.jsonl
+runs/
+exports/
+tools/
+.pytest_cache/
+# your own writing stays local unless you choose to commit it
+data/custom/*.jsonl
+!data/custom/example.jsonl.sample

@@ -1,0 +1,117 @@
+# Socrates training config. Paths are relative to the repo root.
+
+model:
+  # Qwen3-4B-Base: Apache-2.0, plain transformer, fits QLoRA in 8 GB, well supported by llama.cpp.
+  base: Qwen/Qwen3-4B-Base
+  max_seq_len: 2048          # examples longer than this are skipped, never cut off mid-answer
+
+system_prompt: >-
+  You are Socrates, a careful and versatile writer. Follow the request exactly,
+  match the requested tone, length and format, and write clearly.
+
+lora:
+  r: 32
+  alpha: 32
+  dropout: 0.0
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+train:
+  examples_per_round: 4000   # fresh examples drawn from the pool each round
+  epochs: 1
+  batch_size: 2
+  grad_accum: 8              # effective batch 16
+  learning_rate: 1.0e-4      # first round
+  later_learning_rate: 5.0e-5  # rounds that continue from a kept adapter
+  warmup_ratio: 0.03
+  weight_decay: 0.0
+  seed: 1234
+  custom_repeat: 2           # your own examples (data/custom) are included this many times per round
+
+# Share of each round's examples per source. Sources missing from the pool are skipped
+# and their share is spread over the others.
+mix:
+  dolly: 0.15
+  oasst2: 0.20
+  no_robots: 0.25
+  gutenberg: 0.15
+  smol_rewrite: 0.15
+  smol_summarize: 0.10
+
+sources:
+  dolly:
+    hf: databricks/databricks-dolly-15k        # CC-BY-SA-3.0
+    split: train
+    kind: pair
+    prompt_field: instruction
+    context_field: context
+    response_field: response
+    category_field: category
+    keep_categories: [creative_writing, brainstorming, summarization, general_qa, open_qa]
+  oasst2:
+    hf: OpenAssistant/oasst2                   # Apache-2.0
+    split: train
+    kind: oasst
+    lang: en
+  no_robots:
+    hf: HuggingFaceH4/no_robots                # CC-BY-NC-4.0 (fine for personal, non-commercial use)
+    split: train
+    kind: messages
+    messages_field: messages
+    category_field: category
+    keep_categories: [Generation, Brainstorm, Rewrite, Summarize, Open QA, Chat]
+  gutenberg:
+    hf: jondurbin/gutenberg-dpo-v0.1           # CC-BY-4.0, human-written public-domain chapters
+    split: train
+    kind: pair
+    prompt_field: prompt
+    response_field: chosen
+  smol_rewrite:
+    hf: HuggingFaceTB/smoltalk                 # Apache-2.0
+    config: smol-rewrite
+    split: train
+    kind: messages
+    messages_field: messages
+    max_rows: 20000
+  smol_summarize:
+    hf: HuggingFaceTB/smoltalk                 # Apache-2.0
+    config: smol-summarize
+    split: train
+    kind: messages
+    messages_field: messages
+    max_rows: 20000
+
+data:
+  heldout_per_source: 40     # fixed held-out set for eval loss, built once and never trained on
+  min_response_chars: 40
+
+eval:
+  prompts: eval/prompts.jsonl
+  max_new_tokens: 700
+  temperature: 0.7
+  top_p: 0.9
+  gen_batch_size: 4
+  seed: 7
+
+judge:
+  # Optional. Uses Claude to compare each new round's writing against the current best,
+  # if the anthropic package is installed and credentials are set (ANTHROPIC_API_KEY or `ant auth login`).
+  enabled: true
+  model: claude-opus-5-5
+  effort: low
+
+keep_rule:
+  # With a judge: keep when the new round wins at least this share of head-to-head comparisons
+  # and its held-out loss is not more than max_loss_increase worse.
+  min_win_rate: 0.55
+  max_loss_increase: 0.03
+  # Without a judge: keep when held-out loss improves by at least this much (relative).
+  min_loss_improvement: 0.005
+  # Either way: reject if repetition rises by more than this (absolute share of repeated 4-grams).
+  max_repetition_increase: 0.05
+  # Either way: reject if the share of answers that never finish rises by more than this.
+  max_unfinished_increase: 0.15
+
+export:
+  auto_export: true
+  quant: Q4_K_M
+  llama_cpp_dir: tools/llama.cpp

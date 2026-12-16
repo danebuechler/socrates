@@ -1,0 +1,6 @@
+# Only used if `pip install unsloth` fails. Install torch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+transformers>=4.56
+peft>=0.17
+accelerate>=1.10
+bitsandbytes>=0.47
