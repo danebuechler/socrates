@@ -10,3 +10,5 @@ tools/
 # your own writing stays local unless you choose to commit it
 data/custom/*.jsonl
 !data/custom/example.jsonl.sample
+logs/
+unsloth_compiled_cache/

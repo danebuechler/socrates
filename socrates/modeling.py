@@ -17,7 +17,11 @@ def _unsloth():
 
 def compute_dtype():
     import torch
-    return torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float16
+    # Turing cards (RTX 20xx, compute 7.5) report bf16 as "supported" through slow emulation,
+    # and Unsloth picks fp16 for them. Only use bf16 on Ampere (compute 8.0) or newer.
+    if torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8 and torch.cuda.is_bf16_supported():
+        return torch.bfloat16
+    return torch.float16
 
 
 def prepare_tokenizer(tok):

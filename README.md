@@ -31,7 +31,8 @@ cd socrates
 ./setup_pc.sh
 ```
 
-`setup_pc.sh` installs the system packages, creates `.venv`, installs Unsloth and the rest, then
+If [uv](https://docs.astral.sh/uv/) is installed, `setup_pc.sh` uses it with Python 3.13 and needs no sudo.
+Otherwise it installs the system packages with apt (needs sudo). Either way it creates `.venv`, installs Unsloth and the rest, then
 runs `python -m socrates doctor`, which checks the GPU, packages, disk and build tools. Fix
 anything it marks with `!`.
 

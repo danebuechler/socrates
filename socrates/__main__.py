@@ -29,7 +29,8 @@ def cmd_doctor(cfg, args):
             for i in range(torch.cuda.device_count()):
                 p = torch.cuda.get_device_properties(i)
                 print(f"  cuda:{i} {p.name}, {p.total_memory / 2**30:.1f} GB, compute {p.major}.{p.minor}")
-            print(f"  bf16 supported: {torch.cuda.is_bf16_supported()} (fp16 is used if not; fine on an RTX 2060 Super)")
+            from .modeling import compute_dtype
+            print(f"  training dtype: {str(compute_dtype()).split('.')[-1]} (fp16 on RTX 20xx, bf16 on RTX 30xx and newer)")
         else:
             ok = False
             print("  ! CUDA not available. Check the NVIDIA driver (nvidia-smi) and that torch is a CUDA build.")
