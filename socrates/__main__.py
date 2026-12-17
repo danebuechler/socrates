@@ -138,6 +138,19 @@ def cmd_keep(cfg, args):
     print(f"round {args.n} is now the best. Export it with:  python -m socrates export {args.n}")
 
 
+def cmd_score(cfg, args):
+    from .evaluate import score_model, score_table
+    for n in args.rounds:
+        score_model(cfg, n, args.seeds)
+    print()
+    print(score_table())
+
+
+def cmd_table(cfg, args):
+    from .evaluate import score_table
+    print(score_table())
+
+
 def cmd_export(cfg, args):
     from .export import run
     n = args.n or load_state()["best_round"]
@@ -175,6 +188,11 @@ def main(argv=None):
     s = sub.add_parser("keep")
     s.add_argument("n", type=int)
     s.set_defaults(fn=cmd_keep)
+    s = sub.add_parser("score", help="score rounds (0 = the base model) on the eval prompts, once per seed")
+    s.add_argument("rounds", type=int, nargs="+")
+    s.add_argument("--seeds", type=int, nargs="+", default=[7, 8])
+    s.set_defaults(fn=cmd_score)
+    sub.add_parser("table", help="comparison table of every scored model").set_defaults(fn=cmd_table)
     s = sub.add_parser("export")
     s.add_argument("n", type=int, nargs="?")
     s.add_argument("--keep-merged", action="store_true")
