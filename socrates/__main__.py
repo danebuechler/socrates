@@ -96,8 +96,10 @@ def cmd_round(cfg, args):
     best = best_round_info(state)
     metrics = evaluate(cfg, n, best["round"] if best else None)
     if finish_round(cfg, n, metrics) and cfg["export"]["auto_export"] and not args.no_export:
-        from .export import run as export
-        export(cfg, n)
+        # A fresh process, so the RAM held by training and eval is returned before the merge.
+        import subprocess
+        import sys
+        subprocess.run([sys.executable, "-m", "socrates", "export", str(n)], check=True)
     if not args.keep_rejected and load_state()["best_round"] != n:
         # Rejected adapters are small, but checkpoints are not.
         shutil.rmtree(RUNS / f"round_{n:03d}" / "checkpoints", ignore_errors=True)

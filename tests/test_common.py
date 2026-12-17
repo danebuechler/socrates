@@ -28,14 +28,14 @@ def test_render_matches_jinja_template():
 def test_only_assistant_reply_is_trained():
     ex = C.tokenize_example(CharTok(), C.with_system(MSGS, "sys"), max_len=10_000)
     trained = "".join(chr(t) for t, l in zip(ex["input_ids"], ex["labels"]) if l != -100)
-    assert trained == "Leaves fall.<|im_end|>"
+    assert trained == "Leaves fall.<|endoftext|>"
 
 
 def test_multi_turn_trains_every_assistant_turn():
     msgs = MSGS + [{"role": "user", "content": "Another"}, {"role": "assistant", "content": "Snow."}]
     ex = C.tokenize_example(CharTok(), msgs, 10_000)
     trained = "".join(chr(t) for t, l in zip(ex["input_ids"], ex["labels"]) if l != -100)
-    assert trained == "Leaves fall.<|im_end|>Snow.<|im_end|>"
+    assert trained == "Leaves fall.<|endoftext|>Snow.<|endoftext|>"
 
 
 def test_too_long_is_skipped_not_truncated():
@@ -131,3 +131,10 @@ def test_config_sources_have_mix_entries():
     cfg = C.load_config()
     assert set(cfg["mix"]) <= set(cfg["sources"])
     assert abs(sum(cfg["mix"].values()) - 1.0) < 1e-6
+
+
+def test_round_that_never_stops_is_rejected_even_first():
+    rule = {"max_unfinished": 0.5, "max_repetition_increase": 0.05, "min_loss_improvement": 0.005}
+    keep, why = C.decide_keep({"eval_loss": 1.7, "unfinished": 1.0}, None, rule)
+    assert not keep and "never finished" in why
+    assert C.decide_keep({"eval_loss": 1.7, "unfinished": 0.1}, None, rule)[0]

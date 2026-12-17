@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .common import CHATML_JINJA, IM_END
+from .common import CHATML_JINJA, END
 
 
 def _unsloth():
@@ -26,9 +26,8 @@ def compute_dtype():
 
 def prepare_tokenizer(tok):
     tok.chat_template = CHATML_JINJA
-    tok.eos_token = IM_END
-    if tok.pad_token is None or tok.pad_token == IM_END:
-        tok.pad_token = "<|endoftext|>"
+    tok.eos_token = END
+    tok.pad_token = END  # padding is masked out of the loss by the collator
     return tok
 
 

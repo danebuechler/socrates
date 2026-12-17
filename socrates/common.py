@@ -18,11 +18,15 @@ STATE = RUNS / "state.json"
 EXPORTS = ROOT / "exports"
 
 IM_START = "<|im_start|>"
-IM_END = "<|im_end|>"
+# Every turn ends with <|endoftext|>, not ChatML's <|im_end|>. In Qwen3-*Base* the <|im_end|>
+# embedding is barely trained (about a third of a normal token's norm, and tied to lm_head), so a
+# LoRA can't teach the model to emit it and answers never stop. <|endoftext|> is the token the base
+# model already ends documents with.
+END = "<|endoftext|>"
 
 CHATML_JINJA = (
     "{% for message in messages %}"
-    "{{ '<|im_start|>' + message['role'] + '\\n' + message['content'] + '<|im_end|>' + '\\n' }}"
+    "{{ '<|im_start|>' + message['role'] + '\\n' + message['content'] + '<|endoftext|>' + '\\n' }}"
     "{% endfor %}"
     "{% if add_generation_prompt %}{{ '<|im_start|>assistant\\n' }}{% endif %}"
 )
@@ -77,7 +81,7 @@ def with_system(messages: list[dict], system_prompt: str | None) -> list[dict]:
 def chatml_segments(messages: list[dict], add_generation_prompt: bool = False) -> list[tuple[str, bool]]:
     """Split a conversation into (text, is_trained) pieces.
 
-    Only assistant *content* plus its closing <|im_end|> is trained; role headers, system and
+    Only assistant *content* plus its closing END token is trained; role headers, system and
     user turns are masked out. Joining the texts gives exactly the ChatML rendering.
     """
     segs: list[tuple[str, bool]] = []
@@ -85,10 +89,10 @@ def chatml_segments(messages: list[dict], add_generation_prompt: bool = False) -
         header = f"{IM_START}{m['role']}\n"
         if m["role"] == "assistant":
             segs.append((header, False))
-            segs.append((m["content"] + IM_END, True))
+            segs.append((m["content"] + END, True))
             segs.append(("\n", False))
         else:
-            segs.append((header + m["content"] + IM_END + "\n", False))
+            segs.append((header + m["content"] + END + "\n", False))
     if add_generation_prompt:
         segs.append((f"{IM_START}assistant\n", False))
     return segs
@@ -192,6 +196,8 @@ def repetition_rate(text: str, n: int = 4) -> float:
 
 def decide_keep(new: dict, best: dict | None, rule: dict) -> tuple[bool, str]:
     """Decide whether a round beats the current best. Returns (keep, reason)."""
+    if new.get("unfinished", 0.0) > rule.get("max_unfinished", 0.5):
+        return False, f"{new['unfinished']:.0%} of answers never finished (limit {rule.get('max_unfinished', 0.5):.0%})"
     if best is None:
         return True, "first trained round"
     loss_new, loss_best = new["eval_loss"], best["eval_loss"]

@@ -110,6 +110,8 @@ keep_rule:
   max_repetition_increase: 0.05
   # Either way: reject if the share of answers that never finish rises by more than this.
   max_unfinished_increase: 0.15
+  # Always: reject if more than this share of answers never finish (the model can't stop).
+  max_unfinished: 0.5
 
 export:
   auto_export: true

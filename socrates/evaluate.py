@@ -6,7 +6,7 @@ import math
 import random
 from pathlib import Path
 
-from .common import (HELDOUT, ROOT, read_jsonl, render_chatml, repetition_rate, round_dir,
+from .common import (END, HELDOUT, ROOT, read_jsonl, render_chatml, repetition_rate, round_dir,
                      tokenize_example, with_system, write_jsonl)
 
 
@@ -37,7 +37,7 @@ def generate_samples(model, tok, cfg) -> list[dict]:
     prompts = read_jsonl(ROOT / e["prompts"])
     sysp = cfg.get("system_prompt")
     tok.padding_side = "left"
-    end_id = tok.convert_tokens_to_ids("<|im_end|>")
+    end_id = tok.convert_tokens_to_ids(END)
     torch.manual_seed(e["seed"])
     random.seed(e["seed"])
     out = []
