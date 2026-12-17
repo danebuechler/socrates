@@ -36,9 +36,10 @@ Otherwise it installs the system packages with apt (needs sudo). Either way it c
 runs `python -m socrates doctor`, which checks the GPU, packages, disk and build tools. Fix
 anything it marks with `!`.
 
-**Optional: Claude as judge.** If you want Claude to compare each round's writing against the best
-so far, run `ant auth login` (or `export ANTHROPIC_API_KEY=...`) before training. A round costs
-about 64 short API calls. Without it, rounds are judged on held-out loss and repetition only.
+**Optional: Claude as judge.** Off by default. To have Claude compare each round's writing against the
+best so far, set `judge.enabled: true` in `configs/config.yaml` and `export ANTHROPIC_API_KEY=...` before
+training. A round costs about 64 short API calls. Without it, rounds are judged on held-out loss,
+finished answers and repetition.
 
 ## 2. Get the data (once, ~20 minutes)
 
@@ -60,6 +61,9 @@ This downloads these openly licensed datasets from Hugging Face and converts the
 It also sets aside a fixed **held-out set** that is never trained on. If one dataset fails to
 download, the others still work. Change the mix in `configs/config.yaml`.
 
+Because no_robots is CC-BY-NC-4.0, models trained with it are for personal, non-commercial use.
+Drop it from `mix` if you need a model you can use commercially.
+
 **Your own writing:** put `.jsonl` files in `data/custom/`, one example per line, either
 `{"prompt": "...", "response": "..."}` or `{"messages": [...]}` (see `example.jsonl.sample`).
 They go into every round, twice by default. They stay out of git unless you change `.gitignore`.
@@ -76,6 +80,12 @@ guess until the first run, which prints its real time. Run it again for the next
 as you like. Each round sees fresh examples until a source runs out.
 
 Useful commands:
+
+```bash
+python -m socrates score 0 2 --seeds 7 8   # run the eval prompts on the base model (0) and round 2
+python -m socrates table                   # comparison table of every scored model
+```
+
 
 ```bash
 python -m socrates status          # table of every round: loss, win rate, kept or rejected
@@ -108,7 +118,7 @@ samples now and then; numbers don't catch everything.
 
 Copy the two newest files from `exports/` on the PC (`socrates-rNNN-Q4_K_M.gguf` and
 `Modelfile-rNNN`, plus `LATEST`) to a folder on the laptop, for example with
-`scp exports/* <you>@danesLAPTOP:~/socrates-models/` or a USB stick. Then, on the laptop:
+`scp exports/* <you>@<laptop>:~/socrates-models/` or a USB stick. Then, on the laptop:
 
 ```bash
 ./setup_laptop.sh ~/socrates-models    # installs Ollama the first time, creates the "socrates" model

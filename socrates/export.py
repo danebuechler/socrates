@@ -10,6 +10,7 @@ from pathlib import Path
 from .common import CHATML_JINJA, END, EXPORTS, ROOT, round_dir
 
 LLAMA_CPP_URL = "https://github.com/ggml-org/llama.cpp"
+LLAMA_CPP_REF = "e31e6819bec09ae00af5a2a25ea3d90ba03bd36c"  # 2026-12-16, used for round 1 and 2 exports
 
 MODELFILE = '''FROM ./{gguf}
 
@@ -53,7 +54,14 @@ def ensure_llama_cpp(cfg: dict) -> tuple[Path, Path]:
     """Clone and build llama.cpp's quantize tool once. Returns (convert script, llama-quantize binary)."""
     d = ROOT / cfg["export"]["llama_cpp_dir"]
     if not d.exists():
-        sh(["git", "clone", "--depth", "1", LLAMA_CPP_URL, d])
+        # Pinned to a commit known to work here, rather than whatever is on master today: its
+        # convert script runs with this venv's Python, so an unreviewed update would run too.
+        ref = cfg["export"].get("llama_cpp_ref", LLAMA_CPP_REF)
+        d.mkdir(parents=True)
+        sh(["git", "init", "-q"], cwd=d)
+        sh(["git", "remote", "add", "origin", LLAMA_CPP_URL], cwd=d)
+        sh(["git", "fetch", "--depth", "1", "origin", ref], cwd=d)
+        sh(["git", "checkout", "-q", "FETCH_HEAD"], cwd=d)
     quant = next(iter(sorted(d.glob("build/bin/llama-quantize*"))), None)
     if quant is None:
         sh(["cmake", "-B", "build", "-DGGML_CUDA=OFF", "-DLLAMA_CURL=OFF", "-DCMAKE_BUILD_TYPE=Release"], cwd=d)
