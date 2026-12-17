@@ -4,13 +4,32 @@ Fine-tune a small open model to be a good all-round writer, in rounds, on a home
 8 GB NVIDIA card, and run the result on a laptop CPU.
 
 - **Base model:** [Qwen3-4B-Base](https://huggingface.co/Qwen/Qwen3-4B-Base) (Apache-2.0).
-- **Training:** QLoRA (4-bit base + LoRA adapter) with Unsloth on the RTX 2060 Super. The RX 580
-  is not used; CUDA doesn't see it.
+- **Training:** QLoRA (4-bit base + LoRA adapter) with Unsloth, in fp16, on an RTX 2060 Super
+  (8 GB). A PC with 16 GB of RAM is enough.
 - **Rounds:** each round draws ~4,000 *new* examples, continues from the best adapter so far,
   and is scored on a fixed held-out set and 32 fixed writing prompts. It is kept only if it beats
   the current best (see [How a round is judged](#how-a-round-is-judged)).
 - **Laptop:** each kept round is exported to a ~2.5 GB GGUF (Q4_K_M) that runs in Ollama or
   llama.cpp on the CPU.
+
+## Results so far
+
+Every model is scored on the same 32 writing prompts in `eval/prompts.jsonl`, with the same settings
+the laptop uses (repeat penalty 1.05, room for 1,200 tokens). "Finished" counts answers that end on
+their own instead of looping or running out of room; each number is one independent run of the test.
+
+| Model | Finished | Repetition | Held-out loss (lower is better) |
+|---|---|---|---|
+| Original Qwen3-4B-Base | 28/32 | 11.9% | 1.831 |
+| Round 1 | 32/32 | 1.1% | 1.719 |
+| **Round 2 (current best)** | **32/32, 32/32, 32/32** | **0.9%** | **1.711** |
+
+The original model's "finished" answers are misleading: it often ignores the requested length,
+repeats the prompt or drifts into another language before it stops. After two rounds the model is
+clean, on topic and about the right length, but its writing, especially fiction, is still fairly
+generic. More rounds and your own writing in `data/custom/` are what improve that.
+
+Run `python -m socrates table` to print this table from your own runs.
 
 ## 1. Set up the PC (once)
 
@@ -31,10 +50,16 @@ cd socrates
 ./setup_pc.sh
 ```
 
-If [uv](https://docs.astral.sh/uv/) is installed, `setup_pc.sh` uses it with Python 3.13 and needs no sudo.
-Otherwise it installs the system packages with apt (needs sudo). Either way it creates `.venv`, installs Unsloth and the rest, then
-runs `python -m socrates doctor`, which checks the GPU, packages, disk and build tools. Fix
-anything it marks with `!`.
+We recommend installing [uv](https://docs.astral.sh/uv/) first. `setup_pc.sh` then uses it with
+Python 3.13 and needs no sudo, which also avoids Ubuntu's newer system Python, which Unsloth may not
+support. Without uv it installs `python3-venv` and `python3-dev` with apt, which needs sudo.
+Either way it creates `.venv`, installs Unsloth and the rest, then runs `python -m socrates doctor`,
+which checks the GPU, packages, disk and build tools. Fix anything it marks with `!`.
+
+**Free the GPU before training.** Training needs about 6 GB of the card's 8 GB. If something else
+uses the NVIDIA card, such as Ollama with a model loaded or your monitors, a round can run out of
+memory. Check with `nvidia-smi`. Running the monitors from the CPU's integrated graphics and stopping
+Ollama during rounds (`sudo systemctl stop ollama`) both help.
 
 **Optional: Claude as judge.** Off by default. To have Claude compare each round's writing against the
 best so far, set `judge.enabled: true` in `configs/config.yaml` and `export ANTHROPIC_API_KEY=...` before
@@ -75,20 +100,20 @@ python -m socrates round
 ```
 
 One command trains, evaluates, decides and, if the round is kept, exports a GGUF to `exports/`.
-Expect roughly 1–2 hours per round on the 2060 Super, depending on example length. This is a
-guess until the first run, which prints its real time. Run it again for the next round, as often
-as you like. Each round sees fresh examples until a source runs out.
+On the 2060 Super a round takes about an hour: roughly 30 minutes of training, 10 of scoring and
+15 to export (the first export also builds llama.cpp's quantize tool). Run it again for the next
+round, as often as you like. Each round continues from the best one so far and sees fresh
+examples until a source runs out.
+
+Close big apps like a browser before a round if your PC has 16 GB of RAM or less. The export
+step merges the model one piece at a time to keep RAM use to a few GB, but it still adds up.
 
 Useful commands:
 
 ```bash
-python -m socrates score 0 2 --seeds 7 8   # run the eval prompts on the base model (0) and round 2
-python -m socrates table                   # comparison table of every scored model
-```
-
-
-```bash
-python -m socrates status          # table of every round: loss, win rate, kept or rejected
+python -m socrates status          # every round: loss, finished answers, kept or rejected
+python -m socrates score 0 2 --seeds 7 8   # re-run the test on the base model (0) and round 2, twice
+python -m socrates table           # comparison table of every scored model, base first
 python -m socrates compare 2 3     # runs/compare_002_vs_003.md, both rounds' answers side by side
 python -m socrates keep 3          # override the decision and make round 3 the best
 python -m socrates export 3        # rebuild the GGUF for a round
@@ -106,13 +131,17 @@ Every round is scored on:
 - **Writing samples:** answers to the 32 prompts in `eval/prompts.jsonl` (fiction, poetry, essays,
   emails, technical writing, rewrites, summaries, constraints), saved to `runs/round_NNN/samples.jsonl`.
 - **Repetition and unfinished answers** in those samples.
-- **Claude judge (optional):** each prompt is compared against the best round twice, with the order
-  swapped, which gives a win rate.
+- **Claude judge (optional, off by default):** each prompt is compared against the best round
+  twice, with the order swapped, which gives a win rate.
 
-A round is kept if it wins at least 55% of comparisons without loss getting more than 3% worse.
-Without the judge, held-out loss has to improve by at least 0.5%. Either way it is rejected if
-repetition or unfinished answers jump. Thresholds are in `keep_rule` in the config. Read the
-samples now and then; numbers don't catch everything.
+Without the judge, a round is kept if held-out loss improves by at least 0.5%. With it, a round
+is kept if it wins at least 55% of comparisons without loss getting more than 3% worse. Either way
+it is rejected if repetition or unfinished answers jump, or if more than half the answers never
+finish. Thresholds are in `keep_rule` in the config.
+
+Numbers don't catch everything, so read the samples now and then, for example with
+`python -m socrates compare 1 2`. If a round reads better but just misses the loss bar, keep it
+yourself with `python -m socrates keep N` (round 2 above was kept this way: loss improved 0.45%).
 
 ## 4. Run it on the laptop
 
@@ -134,10 +163,12 @@ again.
 ```bash
 sudo apt install -y git cmake build-essential
 git clone --depth 1 https://github.com/ggml-org/llama.cpp && cd llama.cpp
-cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j --config Release
-./build/bin/llama-cli -m ~/socrates-models/socrates-r003-Q4_K_M.gguf -t 6 -c 4096 \
-  -sys "You are Socrates, a careful and versatile writer."
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j 4 --config Release
+./build/bin/llama-cli -m ~/socrates-models/socrates-r002-Q4_K_M.gguf -t 6 -c 4096 \
+  --repeat-penalty 1.05 -sys "You are Socrates, a careful and versatile writer."
 ```
+
+Keep the `-j 4`: a bare `-j` starts a compiler for every file at once and can freeze a 16 GB machine.
 
 `-t 6` uses the 6 physical cores, which is usually faster than using all 12 threads.
 </details>
@@ -160,3 +191,8 @@ and Ollama support it fully. The newer Qwen3.5-4B-Base was ruled out for this PC
 [recommends against 4-bit QLoRA](https://unsloth.ai/docs/models/qwen3.5/fine-tune) for Qwen3.5 and
 puts its 16-bit LoRA at about 10 GB, which doesn't fit the 2060 Super. To try another model, change
 `model.base`. The rest of the pipeline uses its own chat format, so it doesn't depend on the model.
+
+One quirk: the chat format is ChatML, but every turn ends with `<|endoftext|>` instead of
+`<|im_end|>`. In Qwen3-4B-Base the `<|im_end|>` token is barely trained, so a LoRA can't teach the
+model to produce it, and the first trained round never stopped writing. `<|endoftext|>` is the token
+the base model already ends documents with. The exported Modelfile uses the same format.
